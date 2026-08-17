@@ -359,3 +359,9 @@ heading that still said the opposite.
 - New or updated bullets should capture **learnings from the delta** between **this branch (or commit)** and **`main`** (or whatever long-lived base you are targeting—release branch, parent MR, etc.).
 - Do **not** restate facts that already hold on **`main`** just because this branch touches nearby files. If behavior landed in the **base** history, it belongs in **code comments** next to that code or in **main’s** docs—not as “new” guidance in an `AGENTS.md` introduced only to support a smaller follow-up change.
 - Example: schema- or API-level choices that merged **before** this branch are **out of scope** for `AGENTS.md` edits tied to this branch; they add churn and read like stale noise after merge.
+## Runtime diagnosis
+
+- Treat Kit splash percentages as UI state, not the failure location. Before
+  naming a root cause, correlate the latest run's blocking stack with active
+  process, network, and cache activity; earlier extension errors may be non-fatal.
+
