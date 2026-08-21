@@ -60,7 +60,7 @@ class _MockPoint:
 
 
 class _MockOrientation:
-    __slots__ = ("x", "y", "z", "w")
+    __slots__ = ("w", "x", "y", "z")
 
     def __init__(
         self, x: float = 0.0, y: float = 0.0, z: float = 0.0, w: float = 1.0
@@ -72,7 +72,7 @@ class _MockOrientation:
 
 
 class _MockPose:
-    __slots__ = ("position", "orientation")
+    __slots__ = ("orientation", "position")
 
     def __init__(
         self,

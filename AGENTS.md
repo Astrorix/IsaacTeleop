@@ -364,4 +364,3 @@ heading that still said the opposite.
 - Treat Kit splash percentages as UI state, not the failure location. Before
   naming a root cause, correlate the latest run's blocking stack with active
   process, network, and cache activity; earlier extension errors may be non-fatal.
-
