@@ -9,8 +9,12 @@ import json
 
 import numpy as np
 
-from noitom_retargeting import DEFAULT_NOITOM_IK_CONFIG_PATH, ArmIkTargets, SE3Pose
-from noitom_tasks import (
+from isaaccapture_examples.noitom.noitom_retargeting import (
+    DEFAULT_NOITOM_IK_CONFIG_PATH,
+    ArmIkTargets,
+    SE3Pose,
+)
+from isaaccapture_examples.noitom.noitom_tasks import (
     DEFAULT_NOITOM_G1_SETTINGS,
     G1LocomanipulationAction,
     NoitomLocomanipulationG1EnvCfg,

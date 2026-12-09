@@ -11,20 +11,12 @@ reads (``frame.joints.joints(i).is_valid``, ``.pose.position.{x,y,z}``,
 
 from __future__ import annotations
 
-import sys
-import pathlib
-
-# Make the examples/noitom directory importable without installation.
-_noitom_dir = pathlib.Path(__file__).parent.parent
-if str(_noitom_dir) not in sys.path:
-    sys.path.insert(0, str(_noitom_dir))
-
-import pytest  # noqa: E402
+import pytest
 
 
 # ---------------------------------------------------------------------------
-# BodyJoint integer constants (avoids importing isaacteleop in fixtures)
-# Values verified against isaacteleop.schema.BodyJoint.
+# BodyJoint integer constants (avoids importing isaaccapture in fixtures)
+# Values verified against isaaccapture.schema.BodyJoint.
 # ---------------------------------------------------------------------------
 PELVIS = 0
 SPINE1 = 3

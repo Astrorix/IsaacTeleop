@@ -46,6 +46,53 @@ configuration is copied to `install/plugins/noitom_mocap/plugin.yaml`.
 By default CMake fetches MocapApi from `https://github.com/pnmocap/MocapApi`.
 For offline builds, pass `-DNOITOM_MOCAP_API_ROOT=/path/to/MocapApi`.
 
+## Live G1 upper-body teleoperation
+
+Use a Linux desktop with Isaac Lab v3.0.0 (Newton and the `newton_gl`
+visualizer). Build the Python 3.12 wheel and Noitom plugin as above. The
+desktop runs in Isaac Lab's environment, capture and SOMA-X use the repository
+`.venv`, and IK uses the NVIDIA soma-retargeter environment.
+
+From the Isaac Capture repository root, prepare the two SOMA checkouts once:
+
+```bash
+mkdir -p ~/GitProjects
+git lfs install
+git clone https://github.com/NVlabs/SOMA-X.git ~/GitProjects/SOMA-X
+git -C ~/GitProjects/SOMA-X checkout 01ab5b5c0876058bd27d34b1607d74b2e55e0cf4
+git -C ~/GitProjects/SOMA-X lfs pull
+git clone https://github.com/NVIDIA/soma-retargeter.git ~/GitProjects/soma-retargeter
+git -C ~/GitProjects/soma-retargeter checkout cbdb2b494a2af82137bf9b6f15122d60167281c4
+git -C ~/GitProjects/soma-retargeter lfs pull
+(cd ~/GitProjects/soma-retargeter && uv sync --frozen --python 3.12)
+uv pip install --python .venv/bin/python --find-links ./install/wheels \
+  --reinstall-package isaaccapture 'isaaccapture[cloudxr,retargeters-lite]==1.9+local' \
+  ~/GitProjects/SOMA-X -e ./examples/noitom
+```
+
+On first use, start the CloudXR service with `.venv/bin/python -m
+isaaccapture.cloudxr.service start --accept-eula`. For subsequent runs:
+
+```bash
+./examples/noitom/run_g1_soma.sh
+```
+
+The launcher reuses the local CloudXR service or starts it using the saved
+EULA acceptance. The installed plugin manifest selects the HDS address and
+240 Hz polling rate. The capture graph samples FullBodyPose at 30 Hz, fits
+SOMA and sends 17 waist and arm angles to the fixed-base G1. The desktop
+applies the newest available command each step. The logged milliseconds
+measure local capture-step start through rendering. Sensor, network and HDS
+buffer time precede this measurement. Ctrl+C stops the example.
+
+Use `ISAACLAB_PYTHON`, `ISAACCAPTURE_PYTHON`, `SOMA_X_ROOT` or
+`SOMA_RETARGETER_PYTHON` for alternative installations. Pass
+`--g1-usd /path/to/g1_29dof_rev_1_0.usd` to use a local 29-DOF model.
+Start the Noitom stream in any pose. BVH zero rotation uses the SOMA T-pose
+axes (+X left, +Y up, +Z forward). The finger direction is +X for the left
+hand and −X for the right, with both palm normals along −Y. The plugin
+composes local BVH rotations into world rotations before fitting.
+
 ## Example 1: Record And Replay
 
 Record uses a Noitom wrapper around `TeleopSession` so the Noitom plugin can be
@@ -92,15 +139,18 @@ first, because `isaaclab.sh -p` uses `$VIRTUAL_ENV` when it is set.
 ```bash
 deactivate    # only if a venv is active
 cd <isaaclab>
+./isaaclab.sh -p -m pip uninstall -y isaacteleop
 ./isaaclab.sh -p -m pip install "isaaccapture[cloudxr]==X.Y+local" \
   --find-links <repo>/install/wheels
 ./isaaclab.sh -p -m pip install -e <repo>/examples/noitom
 ```
 
-This replaces the `isaacteleop` 1.4 that Isaac Lab installs with the `1!X.Y`
-compatibility shim from your build, which maps `isaacteleop` to
-`isaaccapture`. Isaac Lab pins `isaacteleop~=1.4.145`, so pip may warn about
-that conflict.
+Isaac Capture 1.9 requires the Isaac Lab teleoperation bridge to import
+`isaaccapture` throughout its session, message and device modules. Older
+Isaac Lab checkouts that import `isaacteleop` need the bridge imports and
+dependency pin migrated before installing the wheel. For a build directory
+from 1.5, configure a clean build tree so stale package metadata does not
+interfere with Python stub generation.
 
 Then launch the task:
 
@@ -168,3 +218,37 @@ Calibration:
 Default settings live in `NoitomG1Settings` and
 `NoitomRetargetingSettings`. When Kit visualization is enabled, the incoming
 Noitom pose is shown as a cyan stick figure anchored to the robot pelvis.
+
+## SOMA intermediate pose
+
+The same G1 task can consume a native SOMA body clip or fit incoming
+FullBodyTracker samples to a SOMA skeleton at runtime. Both sources feed
+the same SOMA-to-G1 node. Use the teleop command above after rebuilding
+and installing the Isaac Capture wheel with the new retargeters.
+
+In the Isaac Lab Python environment, make the SOMA-X SDK importable and
+point the task at its downloaded body assets:
+
+```bash
+export SOMA_X_ROOT="$HOME/GitProjects/SOMA-X"
+export PYTHONPATH="$SOMA_X_ROOT:${PYTHONPATH:-}"
+```
+
+Setting `SOMA_X_ROOT` selects live SOMA fitting. It uses the mean SOMA
+identity unless `SOMA_IDENTITY` points to an actor identity NPZ containing
+`identity_model_type` and `identity_coeffs`. The fitter aligns the shaped skeleton's bones
+to measured joint directions and uses T-pose-relative orientations for twist.
+Finger joints follow the hand in their rest pose. A missing pelvis produces
+an absent frame. G1 holds the last action when required upper-body joints
+are unavailable.
+
+For file playback also set `SOMA_MOTION=/path/to/motion_actor_soma.npz`.
+Use metric, T-pose-relative body clips in SOMA public joint order. The clip supplies the actor identity.
+Playback follows simulation time, holds the final frame, and restarts on
+reset. G1 establishes its neutral heading from the first valid frame;
+the SOMA stream retains its original root motion.
+
+The fixed-base solver consumes the keyed SOMA rotation controls and uses the
+NVIDIA G1 scaler, joint mapping, joint limits and Newton IK solver. Heading and
+root translation are removed only on the robot side. A missing upper-body target
+holds the last command. The task sends 17 waist and arm angles in radians.

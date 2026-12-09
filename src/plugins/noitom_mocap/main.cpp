@@ -19,6 +19,9 @@ using namespace plugins::noitom_mocap;
 namespace
 {
 
+// Poll faster than the incoming HDS stream to keep buffered poses from aging.
+constexpr int DEFAULT_POLL_RATE_HZ = 240;
+
 std::atomic<bool> g_stop_requested{ false };
 
 void signal_handler(int signal)
@@ -43,7 +46,7 @@ void print_usage(const char* program_name)
               << "  --collection-id=ID        Tensor collection id (default: noitom_mocap)\n"
               << "  --max-flatbuffer-size=N   Max serialized frame size (default: "
               << DEFAULT_NOITOM_MOCAP_MAX_FLATBUFFER_SIZE << ")\n"
-              << "  --rate=N                  Poll loop rate in Hz (default: 90)\n"
+              << "  --rate=N                  Poll loop rate in Hz (default: " << DEFAULT_POLL_RATE_HZ << ")\n"
               << "\nGeneral:\n"
               << "  --help                    Show this message\n";
 }
@@ -64,7 +67,7 @@ int main(int argc, char** argv)
 try
 {
     NoitomMocapPluginConfig config;
-    double rate_hz = 90.0;
+    double rate_hz = DEFAULT_POLL_RATE_HZ;
 
     for (int i = 1; i < argc; ++i)
     {

@@ -3,6 +3,6 @@
 
 """Re-export the Noitom G1 arm IK target node."""
 
-from noitom_retargeting import NoitomArmIkTargetNode  # noqa: F401
+from .noitom_retargeting import NoitomArmIkTargetNode  # noqa: F401
 
 __all__ = ["NoitomArmIkTargetNode"]

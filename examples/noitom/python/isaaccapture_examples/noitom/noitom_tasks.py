@@ -17,9 +17,21 @@ from gymnasium.envs.registration import registry
 from scipy.spatial.transform import Rotation
 
 from isaaclab.utils.configclass import configclass
-from isaaclab_tasks.contrib.locomanip_pick_place.locomanipulation_g1_env_cfg import (
-    LocomanipulationG1EnvCfg,
-)
+
+try:
+    from isaaclab_tasks.contrib.locomanip_pick_place.locomanipulation_g1_env_cfg import (
+        LocomanipulationG1EnvCfg,
+    )
+except ModuleNotFoundError as exc:
+    if exc.name not in {
+        "isaaclab_tasks.contrib",
+        "isaaclab_tasks.contrib.locomanip_pick_place",
+        "isaaclab_tasks.contrib.locomanip_pick_place.locomanipulation_g1_env_cfg",
+    }:
+        raise
+    from isaaclab_tasks.manager_based.locomanipulation.pick_place.locomanipulation_g1_env_cfg import (
+        LocomanipulationG1EnvCfg,
+    )
 from isaaccapture.schema import (
     BodyJoint,
     FullBodyPose,
@@ -283,7 +295,7 @@ def _plugin_search_paths() -> list[Path]:
 
 
 def _noitom_plugin_configs(settings: NoitomG1Settings) -> list[PluginConfig]:
-    if not settings.plugin_auto_launch:
+    if not settings.plugin_auto_launch or os.getenv("SOMA_MOTION"):
         return []
     search_paths = _plugin_search_paths()
     if not search_paths:
@@ -934,13 +946,15 @@ class NoitomLocomanipulationG1EnvCfg(LocomanipulationG1EnvCfg):
         )
         self.isaac_teleop.plugins = _noitom_plugin_configs(settings)
         if settings.clear_workspace:
-            del self.scene.packing_table
-            self.scene.object.init_state.pos = (3.0, 3.0, 1.0)
-            self.scene.object.spawn.rigid_props.disable_gravity = True
+            self.scene.packing_table = None
+            self.scene.object = None
+            self.observations.policy.object = None
+            self.observations.policy.object_pos = None
+            self.observations.policy.object_rot = None
             self.terminations.object_dropping = None
             self.terminations.object_too_far = None
             self.terminations.success = None
-            print("NoitomG1Env: removed packing_table and parked object at [3, 3, 1]")
+            print("NoitomG1Env: robot-only scene with ground and lighting")
         robot_world_offset = np.asarray(settings.robot_world_offset, dtype=np.float64)
         if np.any(robot_world_offset != 0.0):
             initial_position = np.asarray(
@@ -955,33 +969,51 @@ class NoitomLocomanipulationG1EnvCfg(LocomanipulationG1EnvCfg):
             )
         # Fixed-root upper-body teleoperation: the inherited Agile term must be
         # removed before managers are instantiated, while waist remains in Pink.
-        self.scene.robot.spawn.articulation_props.fix_root_link = True
+        fixed_root = not _env_bool("NOITOM_FREE_ROOT", False)
+        self.scene.robot.spawn.articulation_props.fix_root_link = fixed_root
         self.actions.lower_body_joint_pos = None
         self.observations.lower_body_policy = None
-        # Pink IK: wrists plus an orientation-only torso task, with optional
-        # elbow/shoulder position tasks. Root stays fixed while waist remains in IK.
-        _configure_noitom_pink_ik(
-            self,
-            use_arm_frames=settings.use_arm_ik_frame_tasks,
-            pink_task_gain=settings.pink_task_gain,
-            pink_lm_damping=settings.pink_lm_damping,
-            orientation_debug=settings.orientation_debug,
-            print_period_s=settings.print_period_s,
-            draw_wrist_frames=settings.draw_wrist_frames,
-            wrist_frame_axis_length=settings.wrist_frame_axis_length,
-            wrist_pitch_limit_deg=settings.wrist_pitch_limit_deg,
-            wrist_yaw_limit_deg=settings.wrist_yaw_limit_deg,
-            ik_config_path=settings.retargeting.ik_config_path,
-        )
+        if os.getenv("SOMA_RETARGETER_PYTHON"):
+            from isaaclab.envs.mdp import JointPositionActionCfg
+            from isaaccapture.retargeters.G1.soma_newton import G1_UPPER_JOINTS
+
+            if not os.getenv("SOMA_X_ROOT"):
+                raise ValueError("SOMA_RETARGETER_PYTHON requires SOMA_X_ROOT")
+            self.actions.upper_body_ik = JointPositionActionCfg(
+                asset_name="robot",
+                joint_names=G1_UPPER_JOINTS,
+                preserve_order=True,
+                use_default_offset=False,
+            )
+            action_dim = len(G1_UPPER_JOINTS)
+        else:
+            # Pink IK: wrists plus an orientation-only torso task, with optional
+            # elbow/shoulder position tasks. Root stays fixed while waist remains in IK.
+            _configure_noitom_pink_ik(
+                self,
+                use_arm_frames=settings.use_arm_ik_frame_tasks,
+                pink_task_gain=settings.pink_task_gain,
+                pink_lm_damping=settings.pink_lm_damping,
+                orientation_debug=settings.orientation_debug,
+                print_period_s=settings.print_period_s,
+                draw_wrist_frames=settings.draw_wrist_frames,
+                wrist_frame_axis_length=settings.wrist_frame_axis_length,
+                wrist_pitch_limit_deg=settings.wrist_pitch_limit_deg,
+                wrist_yaw_limit_deg=settings.wrist_yaw_limit_deg,
+                ik_config_path=settings.retargeting.ik_config_path,
+            )
+            action_dim = g1_action_dim(
+                use_arm_ik_frame_tasks=settings.use_arm_ik_frame_tasks
+            )
         self.isaac_teleop.teleoperation_active_default = (
             settings.teleoperation_active_default
         )
         self.isaac_teleop.control_channel_uuid = None
         self.isaac_teleop.app_name = "IsaacLabNoitomG1"
         print(
-            "NoitomG1Env: lower_body=fixed root_fixed=1 "
+            f"NoitomG1Env: root_fixed={int(fixed_root)} "
             "leg_action=disabled "
-            f"action_dim={g1_action_dim(use_arm_ik_frame_tasks=settings.use_arm_ik_frame_tasks)}"
+            f"action_dim={action_dim}"
         )
 
 
@@ -1348,6 +1380,52 @@ def build_noitom_g1_locomanipulation_pipeline(
     settings: NoitomG1Settings = DEFAULT_NOITOM_G1_SETTINGS,
 ) -> OutputCombiner:
     """Build a one-source IsaacTeleop pipeline for Noitom G1 testing."""
+    sdk = os.getenv("SOMA_X_ROOT")
+    clip = os.getenv("SOMA_MOTION")
+    if clip or sdk:
+        if not sdk:
+            raise ValueError("SOMA_MOTION requires SOMA_X_ROOT")
+        from isaaccapture.retargeters.G1.soma_to_g1 import SomaToG1
+        from isaaccapture.retargeters.soma import SomaMotion, SomaSkeleton
+        from isaaccapture.retargeters.soma.nodes import FullBodyToSoma, SomaPlayback
+
+        if clip:
+            source = SomaPlayback(SomaMotion(clip, sdk))
+        else:
+            from isaaccapture.deviceio import TrackerVendor
+            from isaaccapture.retargeting_engine.deviceio_source_nodes import (
+                FullBodySource,
+            )
+
+            vendor = TrackerVendor(
+                _NOITOM_VENDOR_ID,
+                {
+                    "collection_id": settings.collection_id,
+                    "max_flatbuffer_size": str(settings.max_flatbuffer_size),
+                },
+            )
+            body = FullBodySource("body", vendor)
+            skeleton = SomaSkeleton.from_identity(sdk, os.getenv("SOMA_IDENTITY"))
+            source = FullBodyToSoma(
+                skeleton, check_continuity=True, t_pose_axes=True
+            ).connect({"body": body.output("full_body")})
+        if solver_python := os.getenv("SOMA_RETARGETER_PYTHON"):
+            from isaaccapture.retargeters.G1.soma_newton import SomaToNewtonG1
+
+            action = SomaToNewtonG1(
+                solver_python,
+                settings.enable_motion,
+                _env_float("NOITOM_RIGHT_PALM_ROLL_DEG", 0.0),
+                right_palm_pitch_deg=_env_float("NOITOM_RIGHT_PALM_PITCH_DEG", 0.0),
+                right_palm_yaw_deg=_env_float("NOITOM_RIGHT_PALM_YAW_DEG", 0.0),
+            )
+        else:
+            action_type = G1LocomanipulationAction(
+                use_arm_ik_frame_tasks=settings.use_arm_ik_frame_tasks
+            )
+            action = SomaToG1(settings.retargeting, action_type, settings.enable_motion)
+        graph = action.connect({"soma": source.output("soma")})
+        return OutputCombiner({_ACTION_OUTPUT: graph.output("action")})
     source = NoitomG1ActionSource(settings=settings)
     return OutputCombiner({_ACTION_OUTPUT: source.output(_ACTION_OUTPUT)})
 

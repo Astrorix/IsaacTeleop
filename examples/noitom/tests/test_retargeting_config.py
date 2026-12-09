@@ -11,13 +11,13 @@ import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
 
-from noitom_retargeting import (
+from isaaccapture_examples.noitom.noitom_retargeting import (
     DEFAULT_NOITOM_IK_CONFIG_PATH,
     NoitomG1Retargeter,
     NoitomRetargetingSettings,
     load_noitom_ik_config,
 )
-from noitom_tasks import DEFAULT_NOITOM_G1_SETTINGS
+from isaaccapture_examples.noitom.noitom_tasks import DEFAULT_NOITOM_G1_SETTINGS
 
 
 def _config_settings() -> NoitomRetargetingSettings:

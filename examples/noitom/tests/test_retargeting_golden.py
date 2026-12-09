@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
 
-from noitom_retargeting import (
+from isaaccapture_examples.noitom.noitom_retargeting import (
     NoitomArmIkTargetNode,
     NoitomG1Retargeter,
     NoitomRetargetingSettings,
@@ -427,7 +427,7 @@ class TestArmIkTargetNode:
         assert node.bounded_twist_rad is None
 
     def test_reset_to_nominal_updates_poses(self):
-        from noitom_retargeting import SE3Pose
+        from isaaccapture_examples.noitom.noitom_retargeting import SE3Pose
 
         node = self._make_node(is_left=True)
         new_pos = np.array([0.1, 0.2, 0.3])
@@ -446,7 +446,11 @@ class TestArmIkTargetNode:
         assert node.bounded_twist_rad is None
 
     def test_importable_from_noitom_retargeter_nodes(self):
-        from noitom_retargeter_nodes import NoitomArmIkTargetNode as NodeFromShim
-        from noitom_retargeting import NoitomArmIkTargetNode as NodeFromRetargeting
+        from isaaccapture_examples.noitom.noitom_retargeter_nodes import (
+            NoitomArmIkTargetNode as NodeFromShim,
+        )
+        from isaaccapture_examples.noitom.noitom_retargeting import (
+            NoitomArmIkTargetNode as NodeFromRetargeting,
+        )
 
         assert NodeFromShim is NodeFromRetargeting

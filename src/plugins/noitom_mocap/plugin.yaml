@@ -8,10 +8,10 @@ version: "0.1.0"
 args:
   - "--protocol=tcp"
   - "--host=127.0.0.1"
-  - "--port=8001"
+  - "--port=7003"
   - "--collection-id=noitom_mocap"
   - "--max-flatbuffer-size=16384"
-  - "--rate=90"
+  - "--rate=240"
 devices:
   - path: "/mocap/noitom"
     type: "noitom_mocap"
